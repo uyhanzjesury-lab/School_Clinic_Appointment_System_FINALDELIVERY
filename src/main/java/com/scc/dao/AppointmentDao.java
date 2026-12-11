@@ -9,9 +9,6 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * [COMMIT] DAO for booking, viewing, updating, cancelling, and deleting clinic treatment appointments.
- */
 public class AppointmentDao {
     private final ActivityLogDao logDao = new ActivityLogDao();
 
@@ -21,9 +18,6 @@ public class AppointmentDao {
             FROM appointments
             """;
 
-    /**
-     * [COMMIT] Books a new PENDING treatment appointment and logs APPOINTMENT_BOOKED.
-     */
     public boolean bookAppointment(int userId, String patientName, String treatmentType,
                                    String symptoms, String date, String time) {
         String sql = """
@@ -49,14 +43,11 @@ public class AppointmentDao {
 
         if (inserted) {
             logDao.logAction(userId, "APPOINTMENT_BOOKED",
-                    "Patient " + patientName + " booked " + treatmentType + " on " + date + " at " + time);
+                    "Patient " + patientName + " requested " + treatmentType + " on " + date + " at " + time);
         }
         return inserted;
     }
 
-    /**
-     * [COMMIT] Retrieves appointments belonging to a specific user ID.
-     */
     public List<Appointment> getAppointmentsByUserId(int userId) {
         List<Appointment> list = new ArrayList<>();
         String sql = SELECT_BASE + " WHERE user_id = ? ORDER BY id DESC";
@@ -75,9 +66,22 @@ public class AppointmentDao {
         return list;
     }
 
-    /**
-     * [COMMIT] Retrieves all clinic treatment appointments.
-     */
+    public List<Appointment> getPendingAppointments() {
+        List<Appointment> list = new ArrayList<>();
+        String sql = SELECT_BASE + " WHERE UPPER(status) = 'PENDING' ORDER BY id ASC";
+
+        try (Connection conn = ClinicdatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+            while (rs.next()) {
+                list.add(mapRow(rs));
+            }
+        } catch (SQLException e) {
+            System.err.println("Error fetching pending appointments [" + e.getErrorCode() + "]: " + e.getMessage());
+        }
+        return list;
+    }
+
     public List<Appointment> getAllAppointments() {
         List<Appointment> list = new ArrayList<>();
         String sql = SELECT_BASE + " ORDER BY id DESC";
@@ -94,9 +98,33 @@ public class AppointmentDao {
         return list;
     }
 
-    /**
-     * [COMMIT] Updates appointment status and treatment notes, then logs TREATMENT_UPDATED.
-     */
+    public boolean approvePendingAppointment(int appointmentId, String notes, int staffUserId) {
+        String sql = """
+                UPDATE appointments
+                SET status = 'APPROVED',
+                    treatment_notes = ?
+                WHERE id = ? AND UPPER(status) = 'PENDING'
+                """;
+        int rowsAffected = 0;
+
+        try (Connection conn = ClinicdatabaseConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, notes.trim());
+            pstmt.setInt(2, appointmentId);
+            rowsAffected = pstmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error approving appointment [" + e.getErrorCode() + "]: " + e.getMessage());
+            return false;
+        }
+
+        if (rowsAffected > 0) {
+            logDao.logAction(staffUserId, "APPOINTMENT_APPROVED",
+                    "Approved Appointment #" + appointmentId + " (" + notes.trim() + ")");
+            return true;
+        }
+        return false;
+    }
+
     public boolean updateAppointmentTreatment(int appointmentId, String newStatus,
                                               String treatmentNotes, int staffUserId) {
         String sql = "UPDATE appointments SET status = ?, treatment_notes = ? WHERE id = ?";
@@ -122,9 +150,6 @@ public class AppointmentDao {
         return false;
     }
 
-    /**
-     * [COMMIT] Cancels a user's own PENDING appointment and logs APPOINTMENT_CANCELLED.
-     */
     public boolean cancelAppointmentByUser(int appointmentId, int userId) {
         String sql = "UPDATE appointments SET status = 'CANCELLED' WHERE id = ? AND user_id = ? AND UPPER(status) = 'PENDING'";
         int rowsAffected = 0;
@@ -142,30 +167,6 @@ public class AppointmentDao {
         if (rowsAffected > 0) {
             logDao.logAction(userId, "APPOINTMENT_CANCELLED",
                     "User ID " + userId + " cancelled pending Appointment #" + appointmentId);
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * [COMMIT] Deletes an appointment record by ID and logs APPOINTMENT_DELETED.
-     */
-    public boolean deleteAppointment(int appointmentId, int adminId) {
-        String sql = "DELETE FROM appointments WHERE id = ?";
-        int rowsAffected = 0;
-
-        try (Connection conn = ClinicdatabaseConnection.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
-            pstmt.setInt(1, appointmentId);
-            rowsAffected = pstmt.executeUpdate();
-        } catch (SQLException e) {
-            System.err.println("Error deleting appointment [" + e.getErrorCode() + "]: " + e.getMessage());
-            return false;
-        }
-
-        if (rowsAffected > 0) {
-            logDao.logAction(adminId, "APPOINTMENT_DELETED",
-                    "Admin ID " + adminId + " deleted Appointment #" + appointmentId);
             return true;
         }
         return false;

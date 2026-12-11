@@ -4,7 +4,6 @@ import com.scc.dao.ActivityLogDao;
 import com.scc.dao.AppointmentDao;
 import com.scc.dao.Userdao;
 import com.scc.model.ActivityLog;
-import com.scc.model.Appointment;
 import com.scc.model.user;
 
 import java.util.List;
@@ -37,7 +36,7 @@ public class AccountManageMenu {
             System.out.println("5. Update User Role & Status");
             System.out.println("6. Delete User Account");
             System.out.println("7. View System Audit Logs");
-            System.out.println("8. Manage Treatment Appointments");
+            System.out.println("8. View All Previous Appointments");
             System.out.println("9. Logout");
             System.out.print("Choose an option (1-9): ");
 
@@ -50,87 +49,13 @@ public class AccountManageMenu {
                 case "5" -> updateUserProcess(admin);
                 case "6" -> deleteUser(admin);
                 case "7" -> auditLogMenu();
-                case "8" -> manageAppointmentsMenu(admin);
+                case "8" -> ClinicUserMenu.displayAppointments(
+                        appointmentDao.getAllAppointments(), "ALL PREVIOUS & CURRENT CLINIC APPOINTMENTS");
                 case "9" -> loggedIn = false;
                 default -> System.out.println("Invalid option. Please choose 1-9.");
             }
         }
         System.out.println("Admin logged out.");
-    }
-
-    private void manageAppointmentsMenu(user admin) {
-        boolean managing = true;
-        while (managing) {
-            System.out.println("\n=================================");
-            System.out.println("   TREATMENT APPOINTMENTS MENU   ");
-            System.out.println("=================================");
-            System.out.println("1. View All Treatment Appointments");
-            System.out.println("2. Approve / Complete Treatment Appointment");
-            System.out.println("3. Delete Appointment Record");
-            System.out.println("4. Back to Admin Dashboard");
-            System.out.print("Choose an option (1-4): ");
-
-            String choice = scanner.nextLine().trim();
-            switch (choice) {
-                case "1" -> {
-                    List<Appointment> all = appointmentDao.getAllAppointments();
-                    ClinicUserMenu.displayAppointments(all, "ALL TREATMENT APPOINTMENTS");
-                }
-                case "2" -> {
-                    List<Appointment> all = appointmentDao.getAllAppointments();
-                    ClinicUserMenu.displayAppointments(all, "ALL TREATMENT APPOINTMENTS");
-                    if (all.isEmpty()) {
-                        break;
-                    }
-
-                    int appId = readIntInput("Enter Appointment ID to update (0 to cancel): ");
-                    if (appId == 0) {
-                        System.out.println("Update cancelled.");
-                        break;
-                    }
-
-                    System.out.print("Enter Status (APPROVED, COMPLETED, CANCELLED): ");
-                    String status = scanner.nextLine().trim().toUpperCase();
-                    if (!status.equals("APPROVED") && !status.equals("COMPLETED") && !status.equals("CANCELLED")) {
-                        System.out.println("Invalid status. Must be APPROVED, COMPLETED, or CANCELLED.");
-                        break;
-                    }
-
-                    System.out.print("Enter Treatment Notes: ");
-                    String notes = scanner.nextLine().trim();
-                    if (notes.isBlank()) {
-                        notes = "Updated by Admin";
-                    }
-
-                    if (appointmentDao.updateAppointmentTreatment(appId, status, notes, admin.id())) {
-                        System.out.println("-> Appointment #" + appId + " updated.");
-                    } else {
-                        System.out.println("-> Appointment ID not found.");
-                    }
-                }
-                case "3" -> {
-                    List<Appointment> all = appointmentDao.getAllAppointments();
-                    ClinicUserMenu.displayAppointments(all, "ALL TREATMENT APPOINTMENTS");
-                    if (all.isEmpty()) {
-                        break;
-                    }
-
-                    int appId = readIntInput("Enter Appointment ID to delete (0 to cancel): ");
-                    if (appId == 0) {
-                        System.out.println("Deletion cancelled.");
-                        break;
-                    }
-
-                    if (appointmentDao.deleteAppointment(appId, admin.id())) {
-                        System.out.println("-> Appointment record deleted.");
-                    } else {
-                        System.out.println("-> Appointment ID not found.");
-                    }
-                }
-                case "4" -> managing = false;
-                default -> System.out.println("Invalid option. Please choose 1-4.");
-            }
-        }
     }
 
     private void viewAllUsers() {
@@ -223,7 +148,7 @@ public class AccountManageMenu {
             System.out.println("1. View All System Logs");
             System.out.println("2. Filter Logs by User ID");
             System.out.println("3. Clear All Audit Logs");
-            System.out.println("4. Back to Admin Dashboard");
+            System.out.println("4. LOG OUT");
             System.out.print("Choose an option (1-4): ");
 
             String choice = scanner.nextLine().trim();
@@ -332,7 +257,9 @@ public class AccountManageMenu {
     }
 
     private String shorten(String value, int maxLength) {
-        if (value == null) return "";
+        if (value == null) {
+            return "";
+        }
         return value.length() <= maxLength ? value : value.substring(0, maxLength - 3) + "...";
     }
 }
